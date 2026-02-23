@@ -18,6 +18,7 @@ import org.keycloak.models.AuthenticatorConfigModel;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.RoleModel;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.credential.OTPCredentialModel;
 
 import jakarta.ws.rs.core.MultivaluedMap;
 
@@ -115,6 +116,12 @@ public class ConditionalEmailAuthenticatorForm extends EmailAuthenticatorForm {
 
     @Override
     public void authenticate(AuthenticationFlowContext context) {
+
+        // Skip email 2FA if user already has app-based OTP (TOTP) configured
+        if (userHasOtpCredential(context.getUser())) {
+            context.success();
+            return;
+        }
 
         AuthenticatorConfigModel model = context.getAuthenticatorConfig();
         Map<String, String> config = model != null ? model.getConfig() : Collections.emptyMap();
@@ -283,5 +290,16 @@ public class ConditionalEmailAuthenticatorForm extends EmailAuthenticatorForm {
             return user.hasRole(role);
         }
         return false;
+    }
+
+    /**
+     * Checks if the user has an OTP (TOTP) credential configured,
+     * indicating they already use app-based 2FA.
+     */
+    private boolean userHasOtpCredential(UserModel user) {
+        return user.credentialManager()
+                .getStoredCredentialsByTypeStream(OTPCredentialModel.TYPE)
+                .findAny()
+                .isPresent();
     }
 }
